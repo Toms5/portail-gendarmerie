@@ -4,7 +4,7 @@ compatibility_date = "2024-11-01"
 
 [vars]
 # URL de ton site GitHub Pages SANS slash final (ex: https://tonpseudo.github.io/portail)
-FRONT_URL = "https://Toms5.github.io/portail-pre-incorporation"
+FRONT_URL = "https://Toms5.github.io/portail-gendarmerie"
 # ID Discord du premier administrateur (clic droit sur ton profil > Copier l'identifiant)
 ADMIN_IDS = "297729560210964480"
 
