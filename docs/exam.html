@@ -1,0 +1,49 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Examen – Gendarmerie nationale</title>
+<link rel="icon" href="assets/images/logo-cir.png"><link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Newsreader:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css">
+<style>body{padding:0}.ex{max-width:760px;margin:0 auto;padding:24px 18px 80px}#bar{position:sticky;top:0;z-index:5;background:var(--marine);border-bottom:2px solid var(--or);padding:10px 18px;display:flex;justify-content:space-between;font:600 1.3rem var(--titre);color:var(--or)}
+input[type=text],textarea{width:100%;background:var(--nuit);color:#fff;border:1px solid var(--or);padding:10px;font:inherit;border-radius:2px}textarea{min-height:110px}label.o{display:flex;gap:10px;padding:6px 0;cursor:pointer}.q img{max-width:100%;margin:8px 0;border:1px solid rgba(201,164,92,.4)}</style></head><body>
+<div id="bar" hidden><span id="ttl"></span><span id="clk"></span></div><div class="ex" id="app"></div>
+<script src="js/config.js"></script><script src="js/guard.js"></script><script>
+// Page candidat : lien direct, aucune connexion. Le chronomètre fait foi côté serveur.
+const tok = location.hash.slice(1), app = document.getElementById('app'), LS = 'ex_' + tok;
+let st = null, off = 0, ans = {}, over = false, tmr;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const msg = t => `<div class="card">${t}</div>`;
+async function post(p, b) { const r = await fetch(API + '/api/exam/' + tok + (p ? '/' + p : ''), { method: b ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }); return { s: r.status, d: await r.json().catch(() => ({})) }; }
+async function init() {
+  const { s, d } = await post('');
+  if (s !== 200) { app.innerHTML = msg('Cet examen est fermé ou introuvable.'); return; }
+  const sv = JSON.parse(localStorage[LS] || 'null');
+  app.innerHTML = `<h1>${esc(d.title)}</h1><p>Durée : ${d.duration} minutes. Le chronomètre démarre dès que vous cliquez sur Commencer, et plus rien n’est modifiable une fois le temps écoulé.</p><p><input type="text" id="nm" placeholder="Nom et prénom (RP)" value="${esc(sv ? sv.name : '')}"></p><button class="btn" id="go">COMMENCER</button>`;
+  document.getElementById('go').onclick = start;
+}
+async function start() {
+  const name = document.getElementById('nm').value.trim(), sv = JSON.parse(localStorage[LS] || 'null');
+  if (!name) return;
+  const { s, d } = await post('start', { name, key: sv && sv.name.toLowerCase() === name.toLowerCase() ? sv.key : '' });
+  if (s === 409) return alert('Ce nom a déjà passé cet examen.');
+  if (s !== 200) { app.innerHTML = msg('Le temps de cet examen est écoulé ou il n’est plus accessible.'); return; }
+  localStorage[LS] = JSON.stringify({ name, key: d.key }); st = d; ans = d.answers || {}; off = d.now - Date.now();
+  document.getElementById('bar').hidden = false; document.getElementById('ttl').textContent = name; render(); tmr = setInterval(tick, 500); setInterval(() => save(false), 15000);
+}
+function render() {
+  app.innerHTML = st.questions.map((q, i) => `<div class="card q"><h3>Question ${i + 1} <small>(${q.points} pt${q.points > 1 ? 's' : ''})</small></h3><p>${esc(q.text).replace(/\n/g, '<br>')}</p>${q.image ? `<img src="${API}/api/img/${q.image}" alt="">` : ''}
+  ${q.type === 'text' ? `<textarea data-q="${q.id}">${esc(ans[q.id] || '')}</textarea>` : q.options.map((o, j) => `<label class="o"><input type="${q.type === 'qcu' ? 'radio' : 'checkbox'}" name="${q.id}" data-q="${q.id}" data-j="${j}" ${(q.type === 'qcu' ? ans[q.id] === j : (ans[q.id] || []).includes(j)) ? 'checked' : ''}> <span>${esc(o)}</span></label>`).join('')}</div>`).join('') + '<button class="btn" id="fin">ENVOYER MES RÉPONSES</button>';
+  app.oninput = app.onchange = e => {
+    const el = e.target, q = st.questions.find(x => x.id === el.dataset.q); if (!q || over) return;
+    if (q.type === 'text') ans[q.id] = el.value; else if (q.type === 'qcu') ans[q.id] = +el.dataset.j;
+    else { const a = new Set(ans[q.id] || []); el.checked ? a.add(+el.dataset.j) : a.delete(+el.dataset.j); ans[q.id] = [...a]; }
+    clearTimeout(render.t); render.t = setTimeout(() => save(false), 2000);
+  };
+  document.getElementById('fin').onclick = () => confirm('Envoyer définitivement vos réponses ?') && finish();
+}
+async function save(final) { if (over && !final) return; return post('answer', { attempt: st.attempt, key: st.key, answers: ans, final }); }
+async function finish() { if (over) return; over = true; clearInterval(tmr); await save(true); app.innerHTML = msg('✅ Vos réponses ont été envoyées. Vous pouvez fermer cette page.'); document.getElementById('clk').textContent = ''; }
+function tick() {
+  const left = st.deadline - (Date.now() + off);
+  if (left <= 0) { document.getElementById('clk').textContent = '00:00'; finish(); return; }
+  const m = Math.floor(left / 60000), s = Math.floor(left % 60000 / 1000);
+  document.getElementById('clk').textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+init();
+</script></body></html>

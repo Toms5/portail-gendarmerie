@@ -1,0 +1,72 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Examens – Administration</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Newsreader:wght@400;600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css">
+<style>input,textarea,select{background:var(--nuit);color:#fff;border:1px solid var(--or);padding:7px;border-radius:2px;font:inherit;max-width:100%}textarea{width:100%;min-height:70px}.btn{padding:8px 16px;font-size:1rem}
+table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid rgba(255,255,255,.15);padding:6px;text-align:left;vertical-align:top}.ok{color:#6fdc8c}.ko{color:#ff7b7b}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:6px 0}</style></head><body>
+<header><b>EXAMENS</b> &nbsp; <a href="admin.html" style="color:#fff;font-size:1rem">← Administration</a> &nbsp; <a href="#" id="home" style="color:#fff;font-size:1rem">Sessions</a></header><main id="app"></main>
+<script src="js/config.js"></script><script>
+const app = document.getElementById('app'), T = () => sessionStorage.t;
+const api = (p, b) => fetch(API + '/api/admin2/' + p, { method: b ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + T(), 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }).then(r => r.ok ? r.json() : Promise.reject(r.status));
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const link = id => new URL('exam.html', location.href).href + '#' + id;
+let E = null, D = null; // examen en cours d'édition / détail de session
+document.getElementById('home').onclick = e => { e.preventDefault(); list(); };
+async function list() {
+  if (!T()) { app.innerHTML = '<div class="card">Connecte-toi d’abord depuis la page Administration.</div>'; return; }
+  let d; try { d = await api('sessions'); } catch { app.innerHTML = '<div class="card">Accès refusé ou session expirée : reconnecte-toi depuis Administration.</div>'; return; }
+  app.innerHTML = `<h2>Sessions</h2><div class="card"><b>Nouvelle session</b><div class="row"><input id="st" placeholder="Titre"><input id="sp" placeholder="N° de promotion (ex : 38/26)"><label>Note mini /20 <input id="sm" type="number" value="13" style="width:70px"></label><button class="btn" id="sc">Créer</button></div></div>` +
+    d.sessions.map(s => `<div class="card"><h3>${esc(s.title)} <small>promo ${esc(s.promo)}${s.finalized ? ' · clôturée' : ''}</small></h3><div class="row"><button class="btn" data-open="${s.id}">Ouvrir (résultats)</button><button class="btn" data-new="${s.id}">+ Examen</button></div><ul>${d.exams.filter(e => e.session_id === s.id).map(e => `<li><a href="#" data-edit="${e.id}">${esc(e.title)}</a> (${e.duration_min} min) <code>${link(e.id)}</code></li>`).join('')}</ul></div>`).join('');
+  document.getElementById('sc').onclick = async () => { await api('session', { title: st.value, promo: sp.value, min_score: sm.value }); list(); };
+  app.querySelectorAll('[data-open]').forEach(b => b.onclick = () => detail(b.dataset.open));
+  app.querySelectorAll('[data-new]').forEach(b => b.onclick = () => { E = { session_id: +b.dataset.new, title: '', duration_min: 30, questions: [] }; edit(); });
+  app.querySelectorAll('[data-edit]').forEach(a => a.onclick = async e => { e.preventDefault(); E = await api('examget?id=' + a.dataset.edit); edit(); });
+}
+// ---------- Éditeur d'examen ----------
+function qHtml(q, i) {
+  return `<div class="card"><div class="row"><b>Question ${i + 1}</b><select data-k="type" data-i="${i}">${[['qcu', 'QCU (1 réponse)'], ['qcm', 'QCM (plusieurs)'], ['text', 'Texte libre']].map(([v, l]) => `<option value="${v}" ${q.type === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+  Points <input data-k="points" data-i="${i}" type="number" value="${q.points}" style="width:70px"><button class="btn" data-del="${i}">Supprimer</button></div>
+  <textarea data-k="text" data-i="${i}" placeholder="Énoncé">${esc(q.text)}</textarea>
+  <div class="row">Image : ${q.image ? `<img src="${API}/api/img/${q.image}" height="60" alt=""> <a href="#" data-rmimg="${i}">retirer</a>` : ''}<input type="file" accept="image/*" data-img="${i}"></div>
+  ${q.type === 'text' ? '<p class="note">Correction manuelle depuis la page des résultats.</p>' : (q.options || []).map((o, j) => `<div class="row"><input type="${q.type === 'qcu' ? 'radio' : 'checkbox'}" name="c${i}" data-c="${i}:${j}" ${(q.correct || []).includes(j) ? 'checked' : ''} title="Bonne réponse"><input data-o="${i}:${j}" value="${esc(o)}" placeholder="Réponse ${j + 1}" style="flex:1"></div>`).join('') + `<button class="btn" data-addo="${i}">+ Réponse</button><p class="note">Cochez la ou les bonnes réponses.</p>`}</div>`;
+}
+function edit() {
+  app.innerHTML = `<h2>Examen</h2><div class="card"><div class="row"><input data-m="title" value="${esc(E.title)}" placeholder="Titre de l’examen" style="flex:1"><label>Durée (min) <input data-m="duration_min" type="number" value="${E.duration_min}" style="width:80px"></label></div></div>` +
+    E.questions.map(qHtml).join('') + `<div class="row"><button class="btn" id="aq">+ Question</button><button class="btn" id="sv">Enregistrer l’examen</button></div>`;
+  document.getElementById('aq').onclick = () => { E.questions.push({ id: 'q' + Date.now().toString(36), type: 'qcu', text: '', points: 1, options: ['', ''], correct: [] }); edit(); };
+  document.getElementById('sv').onclick = async () => { const r = await api('exam', E); E.id = r.id; alert('Enregistré. Lien candidat :\n' + link(E.id)); list(); };
+}
+app.addEventListener('input', e => {
+  const el = e.target, d = el.dataset; if (!E) return;
+  if (d.m) E[d.m] = el.value; else if (d.o) { const [i, j] = d.o.split(':'); E.questions[i].options[j] = el.value; } else if (d.k && d.i !== undefined) E.questions[d.i][d.k] = d.k === 'points' ? +el.value : el.value;
+});
+app.addEventListener('change', async e => {
+  const el = e.target, d = el.dataset; if (!E) return;
+  if (d.k === 'type') { const q = E.questions[d.i]; q.type = el.value; q.correct = []; if (q.type !== 'text' && !(q.options || []).length) q.options = ['', '']; edit(); }
+  else if (d.c) { const [i, j] = d.c.split(':').map(Number), q = E.questions[i]; if (q.type === 'qcu') q.correct = [j]; else { const s = new Set(q.correct || []); el.checked ? s.add(j) : s.delete(j); q.correct = [...s]; } }
+  else if (d.img !== undefined && el.files[0]) { const r = await api('img', { data: await shrink(el.files[0]) }); E.questions[d.img].image = r.id; edit(); }
+});
+app.addEventListener('click', e => {
+  const d = e.target.dataset; if (!E) return;
+  if (d.del !== undefined) { E.questions.splice(d.del, 1); edit(); } if (d.addo !== undefined) { E.questions[d.addo].options.push(''); edit(); }
+  if (d.rmimg !== undefined) { e.preventDefault(); E.questions[d.rmimg].image = null; edit(); }
+});
+const shrink = f => new Promise(r => { const i = new Image(); i.onload = () => { const s = Math.min(1, 900 / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = i.width * s; c.height = i.height * s; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); r(c.toDataURL('image/jpeg', .8)); }; i.src = URL.createObjectURL(f); });
+// ---------- Résultats d'une session ----------
+function ranking(d) {
+  const min = +d.session.min_score; let top = false;
+  return d.attempts.slice().sort((a, b) => b.score20 - a.score20 || a.time - b.time).map(a => { const ok = a.score20 >= min; let g = ''; if (ok) { g = top ? 'GAV' : 'BRI'; top = true; } return { ...a, ok, g }; });
+}
+async function detail(id) {
+  D = await api('detail?id=' + id); const r = ranking(D);
+  app.innerHTML = `<h2>${esc(D.session.title)} <small>promo ${esc(D.session.promo)} · note mini ${D.session.min_score}/20</small></h2>
+  <div class="card"><b>Classement</b><table><tr><th>#</th><th>Candidat</th><th>Examen</th><th>Note /20</th><th>Résultat</th><th>Grade</th></tr>${r.map((a, i) => `<tr><td>${i + 1}</td><td>${esc(a.name)}</td><td>${esc(a.exam)}</td><td>${a.score20}</td><td class="${a.ok ? 'ok' : 'ko'}">${a.ended ? (a.ok ? 'Réussi' : 'Échoué') : 'En cours'}</td><td>${a.g === 'BRI' ? 'Brigadier' : a.g === 'GAV' ? 'Gendarme adjoint volontaire' : '—'}</td></tr>`).join('')}</table>
+  <div class="row"><button class="btn" id="fz">Clôturer la session et enregistrer les notes</button><button class="btn" id="gp">Générer l’image de promotion</button></div><p class="note">Le meilleur candidat reçu est Brigadier (à égalité : le plus rapide), les autres reçus sont GAV, les échoués sont exclus de l’image.</p></div>
+  <h3>Copies</h3>` + D.attempts.map(a => { const e = D.exams.find(x => x.id === a.exam_id); return `<div class="card"><b>${esc(a.name)}</b> — ${esc(a.exam)} — auto ${a.auto}/${a.total}${a.ended ? '' : ' (en cours)'}` + e.questions.filter(q => q.type === 'text').map(q => `<p><i>${esc(q.text)}</i><br>${esc(a.answers[q.id] || '(vide)')}<br>Points (max ${q.points}) <input type="number" min="0" max="${q.points}" step="0.5" value="${a.manual[q.id] ?? ''}" data-g="${a.id}:${q.id}" style="width:70px"></p>`).join('') + '</div>'; }).join('');
+  app.querySelectorAll('[data-g]').forEach(i => i.onchange = async () => {
+    const [aid, qid] = i.dataset.g.split(':'), a = D.attempts.find(x => x.id == aid); a.manual[qid] = +i.value;
+    await api('grade', { attempt_id: +aid, manual: a.manual }); detail(id);
+  });
+  document.getElementById('fz').onclick = async () => { if (confirm('Clôturer : les liens d’examen seront fermés et les notes enregistrées.')) { await api('finalize', { session_id: +id }); detail(id); } };
+  document.getElementById('gp').onclick = () => { localStorage.promo_prefill = JSON.stringify({ promo: D.session.promo, eff: r.filter(a => a.ok).map(a => a.g + ' ' + a.name.toUpperCase()).join('\n') }); open('promotion.html', '_blank'); };
+}
+list();
+</script></body></html>
