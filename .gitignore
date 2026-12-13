@@ -1,0 +1,7 @@
+﻿worker/seed.sql
+node_modules/
+.dev.vars
+worker/.wrangler/
+.env
+.env.*
+!.env.example

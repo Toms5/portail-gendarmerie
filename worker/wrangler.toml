@@ -1,0 +1,13 @@
+﻿name = "portail-gn"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+
+[vars]
+FRONT_URL = "https://toms5.github.io/portail-gendarmerie"
+ADMIN_IDS = "297729560210964480"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "portail"
+database_id = "8864392b-6aea-438c-a0e1-376eaf27ec77"
+

@@ -1,0 +1,29 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Administration</title><link rel="stylesheet" href="css/style.css">
+<style>textarea,input{width:100%;background:#0a1633;color:#fff;border:1px solid var(--or);padding:8px;border-radius:4px}textarea{min-height:160px;font-family:monospace}</style></head><body>
+<header><b>ADMINISTRATION</b></header><main id="app"></main>
+<script src="js/config.js"></script><script>
+// Le jeton est vérifié par le serveur à chaque action : cacher cette page ne protège rien, c'est l'API qui protège.
+const app = document.getElementById('app'); const h = new URLSearchParams(location.hash.slice(1));
+if (h.get('token')) { sessionStorage.t = h.get('token'); history.replaceState(null, '', location.pathname); }
+const T = () => sessionStorage.t;
+const api = (p, b) => fetch(API + '/api/admin/' + p, { method: b ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + T(), 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined });
+const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+async function load() {
+  if (!T()) { app.innerHTML = `<p>${h.get('error') ? 'Accès refusé ou erreur de connexion.' : ''}</p><a class="btn" href="${API}/auth/login">Se connecter avec Discord</a>`; return; }
+  const r = await api('state'); if (!r.ok) { sessionStorage.clear(); location.reload(); return; }
+  const d = await r.json(), s = d.settings;
+  app.innerHTML = `<h2>Portail</h2><div class="card">
+   <label><input type="checkbox" id="po" ${s.portal_open === '1' ? 'checked' : ''} style="width:auto"> Portail ouvert (manuel)</label><br>
+   <label><input type="checkbox" id="ae" ${s.auto_enabled === '1' ? 'checked' : ''} style="width:auto"> Utiliser la programmation (remplace le réglage manuel)</label>
+   <p>Ouverture <input type="datetime-local" id="oa" value="${esc(s.open_at)}"> Fermeture <input type="datetime-local" id="ca" value="${esc(s.close_at)}"></p>
+   <p class="note">Heures en UTC.</p>Annonce<input id="an" value="${esc(s.announcement)}"><p><button class="btn" id="sv">Enregistrer</button></p></div>
+   <h2>Modules</h2>${d.modules.map(m => `<div class="card"><input id="t${m.id}" value="${esc(m.title)}"><label><input type="checkbox" id="l${m.id}" ${m.locked ? 'checked' : ''} style="width:auto"> Verrouillé</label>
+   <textarea id="c${m.id}">${esc(m.content)}</textarea><button class="btn" data-m="${m.id}">Enregistrer le module</button></div>`).join('')}
+   <h2>Administrateurs (ID Discord)</h2><div class="card"><p>${d.admins.map(a => `${a} <a href="#" data-r="${a}">✕</a>`).join('<br>')}</p><input id="na" placeholder="ID Discord"><p><button class="btn" id="aa">Ajouter</button></p></div>`;
+  sv.onclick = async () => { await api('settings', { portal_open: po.checked ? 1 : 0, auto_enabled: ae.checked ? 1 : 0, open_at: oa.value, close_at: ca.value, announcement: an.value }); alert('Enregistré'); };
+  document.querySelectorAll('[data-m]').forEach(b => b.onclick = async () => { const i = b.dataset.m; await api('module', { id: i, title: document.getElementById('t' + i).value, content: document.getElementById('c' + i).value, locked: document.getElementById('l' + i).checked }); alert('Enregistré'); });
+  aa.onclick = async () => { const r = await api('admins', { id: na.value.trim() }); r.ok ? load() : alert('ID invalide'); };
+  document.querySelectorAll('[data-r]').forEach(a => a.onclick = async e => { e.preventDefault(); await api('admins', { id: a.dataset.r, remove: true }); load(); });
+}
+load();
+</script></body></html>
