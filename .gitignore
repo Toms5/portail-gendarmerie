@@ -1,0 +1,4 @@
+worker/seed.sql
+node_modules/
+.dev.vars
+worker/.wrangler/

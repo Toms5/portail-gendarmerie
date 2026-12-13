@@ -1,0 +1,15 @@
+name = "portail-gn"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+
+[vars]
+# URL de ton site GitHub Pages SANS slash final (ex: https://tonpseudo.github.io/portail)
+FRONT_URL = "https://Toms5.github.io/portail-pre-incorporation"
+# ID Discord du premier administrateur (clic droit sur ton profil > Copier l'identifiant)
+ADMIN_IDS = "297729560210964480"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "portail"
+database_id = "8864392b-6aea-438c-a0e1-376eaf27ec77"
+# Secrets (ne JAMAIS les écrire ici) : DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, SESSION_SECRET
